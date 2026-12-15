@@ -1,0 +1,43 @@
+{
+  "name": "@osman3n/dsh-powerful-planner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A stronger plan mode for DeepSeek Harness: read-only planning, exact approval binding, one active step, and host-run checks.",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib/*.js",
+    "cordis.patch.yml",
+    "test/*.js",
+    "scripts/*.mjs",
+    "docs",
+    "README.md",
+    "package.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "keywords": [
+    "dsh",
+    "plugin",
+    "plan-mode",
+    "planning"
+  ],
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js",
+    "test:unit": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js",
+    "test:integration": "node --test test/plugin.test.js",
+    "check": "node --check index.js && node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js",
+    "smoke:dsh": "node scripts/dsh-smoke.mjs"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+.dsh/powerful-planner/
+*.log
+.tmp/
+coverage/
