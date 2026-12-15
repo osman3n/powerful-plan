@@ -25,14 +25,14 @@ test('the slash command describes itself and refuses to operate without a worksp
   const cwd = makeWorkspace(t);
   const service = makeService(cwd);
   const { command, run } = wire(cwd, service);
-  assert.equal(command.name, 'powerful-planner');
+  assert.equal(command.name, 'powerful-plan');
   assert.match(command.description, /headless/i);
   assert.match(command.input.hint, /approve <revision>/);
 
   let result = await run('');
   assert.equal(result.kind, 'success');
   assert.match(result.text, /plan mode/i);
-  assert.match(result.text, /powerful_planner_propose/);
+  assert.match(result.text, /powerful_plan_propose/);
   assert.match(result.text, /host-run check results/);
   result = await run('help');
   assert.equal(result.kind, 'success');
@@ -76,11 +76,11 @@ test('the full human-driven flow: goal, status, revision-bound approval, progres
   assert.match(result.text, /\[ \] s2 Second step \(pending\)/);
   assert.match(result.text, /Do the first thing\./);
   assert.match(result.text, /check: check one a/);
-  assert.match(result.text, new RegExp(`/powerful-planner approve ${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(result.text, new RegExp(`/powerful-plan approve ${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
 
   result = await run('approve');
   assert.equal(result.kind, 'error');
-  assert.match(result.text, /Usage: \/powerful-planner approve <revision>/);
+  assert.match(result.text, /Usage: \/powerful-plan approve <revision>/);
   result = await run('approve r1:00000000');
   assert.equal(result.kind, 'error');
   assert.match(result.text, /does not match the current plan revision/);
@@ -88,7 +88,7 @@ test('the full human-driven flow: goal, status, revision-bound approval, progres
   assert.equal(result.kind, 'success');
   assert.match(result.text, new RegExp(`Approved ${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   assert.match(result.text, /executing/);
-  assert.match(result.text, /powerful_planner_start_step/);
+  assert.match(result.text, /powerful_plan_start_step/);
   result = await run(`approve ${token}`);
   assert.equal(result.kind, 'error');
   assert.match(result.text, /no plan awaiting approval/i);
@@ -103,14 +103,14 @@ test('the full human-driven flow: goal, status, revision-bound approval, progres
   result = await run('status');
   assert.match(result.text, /\[>\] s1 First step \(active, attempts: 1\)/);
   assert.match(result.text, /failed check 2: check one b \(failed, exit 1\)/);
-  assert.match(result.text, /powerful_planner_verify_step/);
+  assert.match(result.text, /powerful_plan_verify_step/);
 
   const passed = await service.verifyStep({ sessionId: SESSION_ID, cwd });
   assert.equal(passed.passed, true);
   result = await run('status');
   assert.match(result.text, /\[x\] s1 First step \(completed, attempts: 2\)/);
   assert.match(result.text, /\[ \] s2 Second step \(pending\)/);
-  assert.match(result.text, /Call powerful_planner_start_step/);
+  assert.match(result.text, /Call powerful_plan_start_step/);
 
   result = await run('cancel');
   assert.equal(result.kind, 'success');
@@ -128,10 +128,10 @@ test('the full human-driven flow: goal, status, revision-bound approval, progres
   assert.match(result.text, /Goal: cancel the old workflow/);
   result = await run('start');
   assert.equal(result.kind, 'error');
-  assert.match(result.text, /Usage: \/powerful-planner start <goal>/);
+  assert.match(result.text, /Usage: \/powerful-plan start <goal>/);
   result = await run('status extra');
   assert.equal(result.kind, 'error');
-  assert.match(result.text, /Usage: \/powerful-planner status/);
+  assert.match(result.text, /Usage: \/powerful-plan status/);
 });
 
 test('approval is human-only through the command and rejects a stale token after revision', async (t) => {
@@ -167,7 +167,7 @@ test('the user can cancel a corrupt run and the damaged file is preserved as a b
   const first = makeService(cwd);
   const { run: firstRun } = wire(cwd, first);
   await firstRun('Goal to corrupt');
-  const file = stateFilePath(cwd, '.dsh/powerful-planner', SESSION_ID);
+  const file = stateFilePath(cwd, '.dsh/powerful-plan', SESSION_ID);
   const broken = 'not-json';
   writeFileSync(file, broken, 'utf8');
 

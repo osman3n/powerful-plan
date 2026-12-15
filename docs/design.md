@@ -1,10 +1,10 @@
-# Design: Powerful Planner
+# Design: Powerful Plan
 
 This note explains what the plugin is trying to be, the host rules behind it, and the places where it deliberately stops. It is a headless-only companion experiment; Graphy Planner's canvas and graph work are out of scope.
 
 ## 1. What "plan mode" means here
 
-DeepSeek Harness can ask a model to stay in a planning style through prompt instructions, and Graphy Planner runs an editable graph with a host-enforced cursor on top of its own canvas. Powerful Planner is a third, narrower thing: a **headless DSH plugin that runs one user-started planning session at a time, per DSH session**.
+DeepSeek Harness can ask a model to stay in a planning style through prompt instructions, and Graphy Planner runs an editable graph with a host-enforced cursor on top of its own canvas. Powerful Plan is a third, narrower thing: a **headless DSH plugin that runs one user-started planning session at a time, per DSH session**.
 
 It borrows the part of Graphy Planner that matters most — the model is expected to read state and the host must be able to refuse a move the state does not allow — but it does not borrow the graph. The approved plan is a linear sequence of steps with optional shell checks. Its "plan mode" is the interval from the human starting a run until the human approves one exact proposed plan. During that interval the host guard keeps the session read-only. After approval, the same guard enforces the execution rhythm.
 
@@ -12,15 +12,15 @@ This is an experiment in **host-enforced procedure**, not in richer planning rep
 
 ## 2. Relationship to Graphy Planner
 
-| | Graphy Planner (`@osman3n/dsh-plan-graph`) | Powerful Planner (`@osman3n/dsh-powerful-planner`) |
+| | Graphy Planner (`@osman3n/dsh-plan-graph`) | Powerful Plan (`@osman3n/dsh-powerful-plan`) |
 | --- | --- | --- |
 | Shape | Editable plan graph with UI/canvas | Headless linear plan with no UI |
 | Planning | The graph and its rules; the model may edit structure | Read-only interval; the model proposes, the human approves |
 | Approval | Graph-specific cursor/approval flow | One revision-bound token for one exact proposed plan |
 | Completion | Graph-specific advance/evidence rules | Host-spawned checks for the active step; only real results complete it |
-| Storage | Graphy Planner's own `.dsh/plan-graph` data | Its own `.dsh/powerful-planner` directory |
+| Storage | Graphy Planner's own `.dsh/plan-graph` data | Its own `.dsh/powerful-plan` directory |
 
-They are separate bundles and can technically be installed in one profile, but they are not integrated and a task should use one workflow, not both at once. Powerful Planner never reads or writes Graphy Planner's state, never imports its sources, and does not register any canvas, widget, projection, or other UI. The only shared ideas are the general DSH extension points and the "legality, not truth" stance.
+They are separate bundles and can technically be installed in one profile, but they are not integrated and a task should use one workflow, not both at once. Powerful Plan never reads or writes Graphy Planner's state, never imports its sources, and does not register any canvas, widget, projection, or other UI. The only shared ideas are the general DSH extension points and the "legality, not truth" stance.
 
 ## 3. Authority and state
 
@@ -47,12 +47,12 @@ State belongs in the workspace because sessions are workspace-bound and a restar
 The decision is pure and ordered:
 
 1. **No run, or a terminal run (`completed`, `cancelled`).** No restriction. The plugin's own service still refuses invalid plan operations such as starting a step outside an approved active run.
-2. **A host verification is in flight.** Only `powerful_planner_status` is allowed. Everything else is refused, including read tools and plan tools. This keeps the agent from racing the checks it just requested.
-3. **`powerful_planner_status`.** Always allowed while a run is active.
+2. **A host verification is in flight.** Only `powerful_plan_status` is allowed. Everything else is refused, including read tools and plan tools. This keeps the agent from racing the checks it just requested.
+3. **`powerful_plan_status`.** Always allowed while a run is active.
 4. **Delegation, messaging, and scheduling.** `subagent`, `subagent_fork`, `workflow`, `ralph`, `send_message`, `schedule_create`, `schedule_edit`, and all `agent_teams_*`/`team_task_*` tools are refused throughout a run. A child agent has its own session and would not inherit this guard. The model may still read `list_agents`, `agent_teams_status`, `job_list`, `job_output`, and schedule listings while planning, because those do not start or steer work.
 5. **Planning or awaiting approval.** The status tool, the proposal tool, and an explicit read-only allowlist are allowed. Everything else, including unknown MCP tools, is refused by default. The read-only set lives in `lib/constants.js`; a deployment can add specific tool names with `extraReadOnlyTools`, and configuration rejects known delegation tools from that list. In planning the proposal tool is always available; in awaiting approval it is available so the agent can revise, which mints a new revision and invalidates the old approval token.
-6. **Executing with no active step.** Only `powerful_planner_start_step`, `powerful_planner_status`, and `ask_user_question` are allowed. The proposal tool is refused because an approved plan is immutable. This is why ordinary work has to begin by naming the next step.
-7. **Executing with an active step.** Ordinary non-delegation work tools are allowed. `powerful_planner_start_step` is refused because a step is already active; `powerful_planner_propose` stays refused. The status and verify tools are allowed.
+6. **Executing with no active step.** Only `powerful_plan_start_step`, `powerful_plan_status`, and `ask_user_question` are allowed. The proposal tool is refused because an approved plan is immutable. This is why ordinary work has to begin by naming the next step.
+7. **Executing with an active step.** Ordinary non-delegation work tools are allowed. `powerful_plan_start_step` is refused because a step is already active; `powerful_plan_propose` stays refused. The status and verify tools are allowed.
 
 The guard's wall of text is shown to the model as the denial reason. The same change of state is stated in the policy section so a well-behaved model rarely runs into the wall. The policy section is advisory text only; the guard is the enforcement.
 
@@ -70,7 +70,7 @@ A completed plan cannot be un-completed through any tool or command. Starting a 
 
 ## 6. Host-run checks
 
-`powerful_planner_verify_step` carries no "passed" flag, no exit code, and no check results. The service finds the active step, marks the session entry as verifying with a unique ticket, and runs the approved checks in order through a host helper. The tool handler awaits that result; the guard closes work tools while the ticket is live. The model receives text; it does not produce the result record.
+`powerful_plan_verify_step` carries no "passed" flag, no exit code, and no check results. The service finds the active step, marks the session entry as verifying with a unique ticket, and runs the approved checks in order through a host helper. The tool handler awaits that result; the guard closes work tools while the ticket is live. The model receives text; it does not produce the result record.
 
 Each check is spawned as a shell command in the session workspace, inheriting the host process environment and using the configured per-check timeout. stdout and stderr are collected up to a character budget and clipped to a bounded head-and-tail excerpt; the result records command, exit status, signal, duration, clipped output, whether clipping occurred, and an optional spawn error. A numeric status of 0 with no signal is required for `passed`. A non-zero status is `failed`, a timeout produces `timed_out` after the process tree is terminated, a zero exit with a signal is not accepted as a pass, a spawn failure is `spawn_error`, and a cancellation is `aborted`. In `runChecks`, checks run in listed order; a normal failure does not stop later checks from reporting, so the model sees multiple pieces of evidence, but any non-passing result makes the attempt fail. A cancellation stops the loop as soon as it is observed.
 

@@ -7,16 +7,18 @@ Recorded on 2026-12-15 (Asia/Hong_Kong) on Windows 11 Pro with:
 - Git `2.55.0.windows.3`
 - No runtime dependencies installed
 
-These are the checks actually run for this first build, not a general claim of correctness.
+These are the checks actually run for this build, not a general claim of correctness.
 
 ## What was run
 
 | Command | Result |
 | --- | --- |
-| `npm test` | **43 passed, 0 failed** |
-| `npm run check` | `node --check index.js` passed; **43 passed, 0 failed** |
-| `npm run test:unit` | **39 passed, 0 failed** |
+| `npm test` | **45 passed, 0 failed** |
+| `npm run check` | `node --check index.js` passed; **45 passed, 0 failed** |
+| `npm run test:unit` | **40 passed, 0 failed** |
 | `npm run test:integration` | **4 passed, 0 failed** |
+| `npm run bench` | **8/8** tested shortcuts refused; **0/8** admitted by Powerful Plan (advisory baseline: 0/8 refused, 8/8 admitted) |
+| `npm pack --dry-run --json` | package includes locale metadata, benchmark, docs, tests, and scripts (no files fetched or published) |
 | `npm run smoke:dsh` | passed; real DSH CLI booted in an isolated temporary `DSH_HOME` with plugin loaded and custom config composed |
 
 The full suite takes about four seconds on this machine. Child-process tests really do spawn commands (passing checks, non-zero exits, a hung command that is timed out and killed, and a running command that is cancelled). No model provider, API key, or network is used by the tests or the smoke.
@@ -78,6 +80,18 @@ The fake DSH host follows the documented contracts: it resolves the agent's work
 - While a registered verify tool runs host checks, the guard closes all work tools. User cancellation aborts/discards the result.
 - The policy text is present only when a run exists, and is dynamic for its state.
 
+**Enforcement benchmark (`bench/enforcement-bench.mjs`, `test/benchmark.test.js`)**
+
+- Eight shortcuts are attempted: write and shell while planning, delegation while planning, starting work before approval, starting a second step, rewriting an approved plan, claiming completion while a check fails, and using a work tool between steps.
+- Powerful Plan's column drives the real service, guard, state, and check runner in isolated temp workspaces. All eight are refused and no forbidden effect occurs; this is checked both by the standalone CLI and by `npm test`.
+- The advisory baseline is explicitly modelled as prompt-only DSH plan mode, not measured against a live model. The filesystem/shell baseline cases perform their side effect in temp directories; the other cases record that there is no host refusal authority. This is a narrow enforcement comparison, not a model-quality or productivity benchmark.
+
+**Package metadata and localisation (`test/package.test.js`, `locale/*.json`)**
+
+- Package name, bundle patch, exports, repository URLs, and keywords remain installable.
+- `locale/en.json`, `zh.json`, `zh-Hans.json`, `zh-Hant.json`, and `zh-TW.json` are valid locale files with a one-line description and the `Powerful Plan` title.
+- The `files` whitelist includes localized metadata, benchmark, marketplace staging, scripts, tests, and docs; `npm pack --dry-run --json` confirmed those paths are packed.
+
 ## Real DSH boot smoke
 
 `npm run smoke:dsh` performs this in a newly created temp directory:
@@ -85,7 +99,7 @@ The fake DSH host follows the documented contracts: it resolves the agent's work
 1. Creates a fresh headless profile `smoke` in a temporary `DSH_HOME` with `dsh --profile smoke --from-default-profile headless --help`.
 2. Installs this checkout with `dsh plugin --profile smoke add link:<repo>/`.
 3. Writes the documented profile override into the temporary profile's `cordis.patch.yml`: `checkTimeoutMs: 30000` and an explicit `extraReadOnlyTools` entry.
-4. Runs `dsh --profile smoke --dump-config`; asserts the composed config includes `@osman3n/dsh-powerful-planner`, `id: powerful-planner`, `checkTimeoutMs: 30000`, and `mcp__smoke_read`.
+4. Runs `dsh --profile smoke --dump-config`; asserts the composed config includes `@osman3n/dsh-powerful-plan`, `id: powerful-plan`, `checkTimeoutMs: 30000`, and `mcp__smoke_read`.
 5. Runs `dsh --profile smoke --help`, the real CLI boot with plugin activation, and asserts exit status 0 and no planner diagnostic on stderr.
 6. Removes the temporary directory unless `--keep` is passed.
 
@@ -96,6 +110,13 @@ DSH smoke passed: isolated profile created, plugin linked, config override compo
 ```
 
 This shows that the package manifest, bundle patch, plugin entry point, config schema, and real DSH boot agree. It does **not** run a model turn inside the live DSH app.
+
+## Plugin-market staging pre-check
+
+- The catalog entry is staged at [`marketplace/osman3n__powerful-plan.yml`](../marketplace/osman3n__powerful-plan.yml) with category `workflow` and factual English/Chinese descriptions. Release steps are in [`marketplace/README.md`](../marketplace/README.md).
+- The entry was copied into a clean clone of `awesome-dsh-plugin/awesome-dsh-plugin` and checked with `npm ci` followed by `node scripts/generate-readme.mjs`, the catalog's own validation path. The generator exited 0 and regenerated both catalog READMEs (`15715 entries`) with the new row.
+- The temporary catalog clone was restored afterward; those generated README changes are not part of the submission. Only the one staged entry file belongs in a future PR.
+- No pull request was opened and nothing was published. The GitHub repository is still private. Its metadata on 2026-12-15 reported creation at `2026-12-15T08:01:19Z`, so the catalog's minimum age of one day is not met before `2026-12-16T08:01:19Z`; making it public requires the owner's explicit approval.
 
 ## Limits of this evidence
 

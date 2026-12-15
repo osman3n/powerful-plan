@@ -106,7 +106,7 @@ test('tool responses walk through proposal, approval, failed checks, passing che
   await service.approve({ sessionId: SESSION_ID, cwd, token });
   result = await call(TOOL_NAMES.status);
   assert.equal(result.run.state.state, 'executing');
-  assert.match(result.message, /powerful_planner_start_step/);
+  assert.match(result.message, /powerful_plan_start_step/);
   result = await call(TOOL_NAMES.propose, { steps: TWO_STEP_PLAN });
   assert.equal(result.code, 'FLOW_NOT_PLANNING');
   result = await call(TOOL_NAMES.startStep);
@@ -132,7 +132,7 @@ test('tool responses walk through proposal, approval, failed checks, passing che
   result = await call(TOOL_NAMES.status);
   assert.equal(result.run.state.state, 'executing');
   assert.equal(result.run.state.activeStepId, 's1');
-  assert.match(result.message, /powerful_planner_verify_step/);
+  assert.match(result.message, /powerful_plan_verify_step/);
 
   result = await call(TOOL_NAMES.verifyStep);
   assert.equal(result.ok, true);
@@ -140,7 +140,7 @@ test('tool responses walk through proposal, approval, failed checks, passing che
   assert.equal(result.completed, false);
   assert.equal(result.attempt, 2);
   assert.deepEqual(result.nextStep, { id: 's2', title: 'Second step' });
-  assert.match(result.message, /powerful_planner_start_step/);
+  assert.match(result.message, /powerful_plan_start_step/);
 
   result = await call(TOOL_NAMES.startStep);
   assert.equal(result.step.id, 's2');

@@ -114,7 +114,7 @@ function createHost(cwd, config) {
 test('apply registers only headless parts, in dependency order, and disposes them cleanly', (t) => {
   const cwd = makeWorkspace(t);
   const host = createHost(cwd);
-  assert.equal(pluginName, 'powerful-planner');
+  assert.equal(pluginName, 'powerful-plan');
   assert.deepEqual(inject, ['tools', 'systemPrompt', 'commands']);
   assert.equal(typeof Config['~standard'].validate, 'function');
   assert.deepEqual([...host.tools.keys()].sort(), Object.values(TOOL_NAMES).sort());
@@ -150,7 +150,7 @@ test('through the real registered plugin, the host refuses work before approval 
   assert.match(host.guardFor('mcp__unknown__dangerous'), /read-only planning/);
   assert.match(host.guardFor('subagent'), /delegation/);
   assert.match(host.guardFor('schedule_create'), /delegation/);
-  assert.match(host.guardFor('powerful_planner_start_step'), /read-only planning/);
+  assert.match(host.guardFor('powerful_plan_start_step'), /read-only planning/);
   assert.match(host.policy(), /read-only/i);
   assert.match(host.policy(), /Create the approved file/);
   const blockedWrite = await host.callTool('write', { path: 'ready.txt' });
@@ -187,7 +187,7 @@ test('through the real registered plugin, the host refuses work before approval 
   assert.match(host.guardFor('write'), /No plan step is active/);
   assert.equal(host.guardFor(TOOL_NAMES.startStep), undefined);
   assert.match(host.policy(), /approved/i);
-  assert.match(host.policy(), /powerful_planner_start_step/);
+  assert.match(host.policy(), /powerful_plan_start_step/);
   assert.match(host.guardFor('subagent'), /delegation/);
 
   const started = await host.callTool(TOOL_NAMES.startStep);
@@ -198,7 +198,7 @@ test('through the real registered plugin, the host refuses work before approval 
   assert.equal(host.guardFor('pwsh'), undefined);
   assert.equal(host.guardFor('read'), undefined);
   assert.match(host.guardFor('subagent'), /delegation/);
-  assert.match(host.guardFor('powerful_planner_propose'), /immutable/);
+  assert.match(host.guardFor('powerful_plan_propose'), /immutable/);
   assert.match(host.policy(), /Active step s1: Create the ready file/);
   assert.match(host.policy(), /Create ready\.txt in the workspace/);
 

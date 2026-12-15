@@ -15,7 +15,7 @@ import {
 } from './helpers.mjs';
 
 const session = (cwd, sessionId = SESSION_ID) => ({ sessionId, cwd });
-const STORE = '.dsh/powerful-planner';
+const STORE = '.dsh/powerful-plan';
 
 test('starting a run persists it and defaults to read-only, default-deny planning', async (t) => {
   const cwd = makeWorkspace(t);
@@ -40,15 +40,15 @@ test('starting a run persists it and defaults to read-only, default-deny plannin
   assert.match(service.guard('team_task_update', s), /delegation/);
   assert.equal(service.guard('read', s), undefined);
   assert.equal(service.guard('grep', s), undefined);
-  assert.equal(service.guard('powerful_planner_status', s), undefined);
-  assert.equal(service.guard('powerful_planner_propose', s), undefined);
-  assert.match(service.guard('powerful_planner_start_step', s), /read-only planning/);
+  assert.equal(service.guard('powerful_plan_status', s), undefined);
+  assert.equal(service.guard('powerful_plan_propose', s), undefined);
+  assert.match(service.guard('powerful_plan_start_step', s), /read-only planning/);
 
   // An unknown/other session is untouched by this run.
   assert.equal(service.guard('write', { sessionId: 'other-session', cwd }), undefined);
   assert.equal(service.guard('write', {}), undefined);
   assert.match(service.policyTextFor(s), /read-only/i);
-  assert.match(service.policyTextFor(s), /powerful_planner_propose/);
+  assert.match(service.policyTextFor(s), /powerful_plan_propose/);
   assert.match(service.policyTextFor(s), /Build the thing/);
   assert.equal(service.policyTextFor({ sessionId: 'other-session', cwd }), '');
 });
@@ -67,7 +67,7 @@ test('only the user command can approve; a changed proposal invalidates the old 
   assert.match(service.guard('write', s), new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(service.guard('subagent', s), /delegation/);
   assert.equal(service.guard('read', s), undefined);
-  assert.equal(service.guard('powerful_planner_propose', s), undefined);
+  assert.equal(service.guard('powerful_plan_propose', s), undefined);
   assert.match(service.policyTextFor(s), /awaiting human approval/);
 
   const file = stateFilePath(cwd, STORE, SESSION_ID);
@@ -86,7 +86,7 @@ test('only the user command can approve; a changed proposal invalidates the old 
   assert.equal(executing.state, 'executing');
   assert.equal(executing.approvedRevision, revisedToken);
   assert.match(service.guard('write', s), /No plan step is active/);
-  assert.equal(service.guard('powerful_planner_start_step', s), undefined);
+  assert.equal(service.guard('powerful_plan_start_step', s), undefined);
   assert.equal(service.guard('ask_user_question', s), undefined);
   await assert.rejects(service.approve({ ...s, token: revisedToken }), { code: 'NOT_AWAITING_APPROVAL' });
   await assert.rejects(service.propose({ ...s, steps: edited }), { code: 'FLOW_NOT_PLANNING' });
@@ -96,8 +96,8 @@ test('only the user command can approve; a changed proposal invalidates the old 
   assert.equal(started.step.checks[0], 'check replaced');
   assert.equal(service.guard('write', s), undefined);
   assert.equal(service.guard('pwsh', s), undefined);
-  assert.match(service.guard('powerful_planner_propose', s), /immutable/);
-  assert.match(service.guard('powerful_planner_start_step', s), /already active/);
+  assert.match(service.guard('powerful_plan_propose', s), /immutable/);
+  assert.match(service.guard('powerful_plan_start_step', s), /already active/);
   assert.match(service.policyTextFor(s), /s1/);
   assert.match(service.policyTextFor(s), /check replaced/);
   await assert.rejects(service.startStep(s), { code: 'STEP_ALREADY_ACTIVE' });
@@ -129,7 +129,7 @@ test('host checks are the only path to completion; failure keeps the step active
   assert.equal(failed.state.progress[0].attemptCount, 1);
   assert.deepEqual(failed.results.map((r) => r.status), ['passed', 'failed']);
   assert.equal(service.guard('write', s), undefined);
-  assert.match(service.guard('powerful_planner_start_step', s), /already active/);
+  assert.match(service.guard('powerful_plan_start_step', s), /already active/);
 
   const passed = await service.verifyStep(s);
   assert.equal(passed.passed, true);
@@ -138,7 +138,7 @@ test('host checks are the only path to completion; failure keeps the step active
   assert.equal(passed.state.activeStepId, null);
   assert.deepEqual(passed.state.progress.map((p) => p.status), ['completed', 'pending']);
   assert.match(service.guard('write', s), /No plan step is active/);
-  assert.equal(service.guard('powerful_planner_start_step', s), undefined);
+  assert.equal(service.guard('powerful_plan_start_step', s), undefined);
 
   const second = await service.startStep(s);
   assert.equal(second.step.id, 's2');
@@ -188,8 +188,8 @@ test('while host checks are in flight only status is available; cancel discards 
   await started.promise;
   const status = await service.getStatus(s);
   assert.deepEqual(status.verifying, { stepId: 's1' });
-  assert.equal(service.guard('powerful_planner_status', s), undefined);
-  for (const name of ['read', 'write', 'pwsh', 'ask_user_question', 'powerful_planner_verify_step', 'powerful_planner_propose']) {
+  assert.equal(service.guard('powerful_plan_status', s), undefined);
+  for (const name of ['read', 'write', 'pwsh', 'ask_user_question', 'powerful_plan_verify_step', 'powerful_plan_propose']) {
     assert.match(service.guard(name, s), /host checks are running/);
   }
   await assert.rejects(service.startStep(s), { code: 'BUSY' });
@@ -266,7 +266,7 @@ test('corrupt state locks every work tool and only user cancellation recovers, p
   assert.match(service.guard('write', s), /unreadable or corrupt/);
   assert.match(service.guard('read', s), /unreadable or corrupt/);
   assert.match(service.guard('pwsh', s), /unreadable or corrupt/);
-  assert.equal(service.guard('powerful_planner_status', s), undefined);
+  assert.equal(service.guard('powerful_plan_status', s), undefined);
   assert.match(service.policyTextFor(s), /unreadable|corrupt|locks work tools/i);
   await assert.rejects(service.getStatus(s), { code: 'STATE_CORRUPT' });
   await assert.rejects(service.propose({ ...s, steps: TWO_STEP_PLAN }), { code: 'STATE_CORRUPT' });

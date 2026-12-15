@@ -1,21 +1,35 @@
 {
-  "name": "@osman3n/dsh-powerful-planner",
+  "name": "@osman3n/dsh-powerful-plan",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "A stronger plan mode for DeepSeek Harness: read-only planning, exact approval binding, one active step, and host-run checks.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osman3n/powerful-plan.git"
+  },
+  "homepage": "https://github.com/osman3n/powerful-plan#readme",
+  "bugs": {
+    "url": "https://github.com/osman3n/powerful-plan/issues"
+  },
   "exports": {
     ".": "./index.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "index.js",
     "lib/*.js",
     "cordis.patch.yml",
+    "bench/*.mjs",
+    "locale/*.json",
     "test/*.js",
     "scripts/*.mjs",
     "docs",
+    "marketplace",
     "README.md",
+    "README.zh-CN.md",
+    "README.zh-TW.md",
     "package.json"
   ],
   "dsh": {
@@ -24,20 +38,25 @@
     }
   },
   "keywords": [
+    "dsh-plugin",
     "dsh",
     "plugin",
     "plan-mode",
-    "planning"
+    "planning",
+    "workflow",
+    "headless"
   ],
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js",
-    "test:unit": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js",
+    "test": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js test/benchmark.test.js test/package.test.js",
+    "test:unit": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/package.test.js",
     "test:integration": "node --test test/plugin.test.js",
-    "check": "node --check index.js && node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js",
-    "smoke:dsh": "node scripts/dsh-smoke.mjs"
+    "check": "node --check index.js && node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js test/benchmark.test.js test/package.test.js",
+    "smoke:dsh": "node scripts/dsh-smoke.mjs",
+    "bench": "node bench/enforcement-bench.mjs",
+    "bench:json": "node bench/enforcement-bench.mjs --json"
   }
 }

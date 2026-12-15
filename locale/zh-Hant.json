@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Powerful Plan",
+    "description": "面向 DeepSeek Harness 的無介面、由宿主強制執行的計畫模式：唯讀規劃、依修訂版本綁定審批、單步執行，並由宿主執行檢查。"
+  }
+}

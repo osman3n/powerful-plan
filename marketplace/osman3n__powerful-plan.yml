@@ -1,0 +1,6 @@
+url: https://github.com/osman3n/powerful-plan
+name: osman3n/powerful-plan
+category: workflow
+description:
+  en: 'A headless plan mode that keeps planning read-only, binds approval to one exact plan revision, allows only one active step at a time, and completes a step only after host-run checks pass.'
+  zh: '无界面的计划模式：规划阶段保持只读，审批绑定到确切的计划修订，一次只允许一个活动步骤，并且只有宿主运行的检查通过后才完成步骤。'

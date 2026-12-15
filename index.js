@@ -6,13 +6,13 @@ import { PlannerService } from './lib/service.js';
 import { sessionOf } from './lib/session.js';
 import { createTools } from './lib/tools.js';
 
-export const name = 'powerful-planner';
+export const name = 'powerful-plan';
 export const inject = ['tools', 'systemPrompt', 'commands'];
 export { Config };
 
 function makeLog(ctx) {
   return (message) => {
-    const text = `powerful-planner: ${String(message).replace(/^powerful-planner:\s*/, '')}`;
+    const text = `powerful-plan: ${String(message).replace(/^powerful-plan:\s*/, '')}`;
     try {
       if (typeof ctx?.logger?.info === 'function') {
         ctx.logger.info(text);
@@ -84,7 +84,7 @@ export function apply(ctx, rawConfig) {
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           log(`guard failed; failing closed: ${message}`);
-          return `Powerful Planner could not check its plan state (${message}), so work tools are locked. Ask the user to run /powerful-planner cancel to recover.`;
+          return `Powerful Plan could not check its plan state (${message}), so work tools are locked. Ask the user to run /powerful-plan cancel to recover.`;
         }
       }),
     );

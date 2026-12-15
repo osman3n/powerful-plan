@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const keep = process.argv.includes('--keep');
-const root = mkdtempSync(join(tmpdir(), 'dsh-powerful-planner-smoke-'));
+const root = mkdtempSync(join(tmpdir(), 'dsh-powerful-plan-smoke-'));
 const home = join(root, 'home');
 const env = { ...process.env, DSH_HOME: home };
 const shell = process.platform === 'win32';
@@ -58,7 +58,7 @@ try {
   writeFileSync(
     join(home, 'profiles', 'smoke', 'cordis.patch.yml'),
     [
-      '- id: powerful-planner',
+      '- id: powerful-plan',
       '  config:',
       '    checkTimeoutMs: 30000',
       '    extraReadOnlyTools:',
@@ -70,8 +70,8 @@ try {
 
   const dumped = run('dump composed config', ['--profile', 'smoke', '--dump-config']);
   for (const needle of [
-    '@osman3n/dsh-powerful-planner',
-    'id: powerful-planner',
+    '@osman3n/dsh-powerful-plan',
+    'id: powerful-plan',
     'checkTimeoutMs: 30000',
     'mcp__smoke_read',
   ]) {

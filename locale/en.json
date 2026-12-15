@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Powerful Plan",
+    "description": "A headless, host-enforced plan mode for DeepSeek Harness with read-only planning, revision-bound approval, one active step, and host-run checks."
+  }
+}

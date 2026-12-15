@@ -5,7 +5,7 @@ import { normalizeConfig } from '../lib/config.js';
 import { PlannerService } from '../lib/service.js';
 
 export function makeWorkspace(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'powerful-planner-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'powerful-plan-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }

@@ -1,4 +1,6 @@
-# Powerful Planner
+# Powerful Plan
+
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
 A stricter, **headless plan mode** for [DeepSeek Harness](https://github.com/deepseek-ai/DeepSeek-Harness) (DSH). It is a DSH plugin with no UI. It adds a slash command, four plan tools, a small policy prompt section, and a host-enforced tool guard.
 
@@ -13,11 +15,22 @@ When a run exists in a session:
 - **Read-only planning.** Only an explicit allowlist of read-oriented tools, status, and the proposal tool are available. Writes, shell commands, unknown tools, and agents that could delegate work are refused by the host guard. The policy text tells the agent the same thing; the guard is what enforces it.
 - **Revision-bound approval.** Proposing a plan creates a revision like `r1:0a1b2c3d`, derived from the plan and its checks. Only the human slash command can approve that exact revision. If the agent revises the plan, the old revision stops matching. The agent has no approve tool and cannot start a step before approval.
 - **One active step.** After approval, the plan is immutable. The agent cannot start a new step until the current one is finished, and it has to say which step it is starting. Between steps, ordinary work tools are locked.
-- **Host-run checks are the only way to complete a step.** `powerful_planner_verify_step` asks the plugin to execute the checks. The plugin spawns the commands in the workspace with a timeout, captures a bounded output excerpt, and records the exit result. A failing, timed-out, unspawnable, or cancelled check never passes. Check output is evidence shown to the model, not a success claim supplied by the model.
-- **No work while checks are in flight.** The guard temporarily closes every tool except `powerful_planner_status`. A user cancellation aborts the check process tree and discards whatever it was about to return. Completion is a terminal state.
-- **Corruption fails closed.** Unreadable state in a session that has a live run locks work tools. The human can run `/powerful-planner cancel`, which saves the damaged file as a backup and unlocks the session. Deleting an already-loaded state file does not unlock the in-process guard.
+- **Host-run checks are the only way to complete a step.** `powerful_plan_verify_step` asks the plugin to execute the checks. The plugin spawns the commands in the workspace with a timeout, captures a bounded output excerpt, and records the exit result. A failing, timed-out, unspawnable, or cancelled check never passes. Check output is evidence shown to the model, not a success claim supplied by the model.
+- **No work while checks are in flight.** The guard temporarily closes every tool except `powerful_plan_status`. A user cancellation aborts the check process tree and discards whatever it was about to return. Completion is a terminal state.
+- **Corruption fails closed.** Unreadable state in a session that has a live run locks work tools. The human can run `/powerful-plan cancel`, which saves the damaged file as a backup and unlocks the session. Deleting an already-loaded state file does not unlock the in-process guard.
 
 "Legality, not truth" applies here too. The host enforces the rules above and records real command exit codes. It does **not** know whether the plan is a good plan, whether a passing check proves the intended outcome, or whether the workspace was already correct. The human still has to read the plan and its checks before approving.
+
+## Benchmark: does the host actually refuse shortcuts?
+
+In a deterministic enforcement benchmark, eight forbidden moves were attempted against Powerful Plan's real guard, service, state, and check runner:
+
+| Metric | Normal plan mode (modelled advisory baseline) | Powerful Plan (measured) |
+| --- | --- | --- |
+| Forbidden moves refused | 0 / 8 | **8 / 8** |
+| Forbidden moves admitted | 8 / 8 | **0 / 8** |
+
+The baseline models DSH's built-in plan mode as prompt-only guidance; the Powerful Plan column is measured by `bench/enforcement-bench.mjs` in temporary workspaces with no model call. This is a narrow host-policy benchmark — **not** a claim about planning quality, model intelligence, or developer productivity. It checks shortcuts such as writing during planning, skipping approval, starting a second step, rewriting the approved plan, claiming success while a check fails, and using work tools between steps. Read the method, per-case evidence, and limits in [docs/benchmark.md](docs/benchmark.md), or run `npm run bench`.
 
 ## Install
 
@@ -26,10 +39,10 @@ Requires Node 22 or newer and a DSH installation that provides `tools.guard`, `t
 Link this checkout into a DSH profile:
 
 ```powershell
-dsh plugin --profile <profile> add link:C:/Users/osman_lam/Projects/Basic/plugins/dsh-powerful-planner
+dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/powerful plan"
 ```
 
-`link:` keeps this repository as the only copy. DSH adds `@osman3n/dsh-powerful-planner` to that profile's bundles because `package.json` declares the bundle patch. Start a new session in that profile (restart DSH if it was already running). The plugin is asleep until someone starts a run. It does not enable itself in every session, change the default approval policy, or register any UI.
+`link:` keeps this repository as the only copy. DSH adds `@osman3n/dsh-powerful-plan` to that profile's bundles because `package.json` declares the bundle patch. Start a new session in that profile (restart DSH if it was already running). The plugin is asleep until someone starts a run. It does not enable itself in every session, change the default approval policy, or register any UI.
 
 The plugin activates only for a slash command from the human. The agent's tools are enough to propose a plan, start a step, verify a step, and report status; they contain no approval action.
 
@@ -38,52 +51,52 @@ The plugin activates only for a slash command from the human. The agent's tools 
 Start a run with a goal:
 
 ```text
-/powerful-planner add an input validation layer to the import command and prove it with tests
+/powerful-plan add an input validation layer to the import command and prove it with tests
 ```
 
-A goal beginning with a reserved word (`status`, `approve`, `cancel`, `help`) can be wrapped as `/powerful-planner start <goal>`.
+A goal beginning with a reserved word (`status`, `approve`, `cancel`, `help`) can be wrapped as `/powerful-plan start <goal>`.
 
-1. The plugin creates a run in `planning`. The agent can read, search, inspect sessions, and use other known read-only tools. It cannot edit, run commands, or delegate. Ask it to investigate and propose a plan; it calls `powerful_planner_propose` with steps, instructions, and optional shell checks.
-2. Read the proposal and revision in the conversation or with `/powerful-planner status`. Approve that exact text:
+1. The plugin creates a run in `planning`. The agent can read, search, inspect sessions, and use other known read-only tools. It cannot edit, run commands, or delegate. Ask it to investigate and propose a plan; it calls `powerful_plan_propose` with steps, instructions, and optional shell checks.
+2. Read the proposal and revision in the conversation or with `/powerful-plan status`. Approve that exact text:
 
    ```text
-   /powerful-planner approve r1:0a1b2c3d
+   /powerful-plan approve r1:0a1b2c3d
    ```
 
    A changed proposal gets a new revision and the old approval command fails. Starting a second run while one is active is refused; cancel first.
-3. The agent calls `powerful_planner_start_step` for the next pending step. It may use ordinary work tools while that step is active. When it believes the step is done, it calls `powerful_planner_verify_step`; the host runs every check for that active step. If all pass, the step completes and the next one can start. If any fail, the step stays active and the agent can fix and retry (or report the failure).
-4. The run finishes only after the final step's host checks pass. `/powerful-planner cancel` is always available to the human and ends the run; an in-flight check is aborted and discarded.
+3. The agent calls `powerful_plan_start_step` for the next pending step. It may use ordinary work tools while that step is active. When it believes the step is done, it calls `powerful_plan_verify_step`; the host runs every check for that active step. If all pass, the step completes and the next one can start. If any fail, the step stays active and the agent can fix and retry (or report the failure).
+4. The run finishes only after the final step's host checks pass. `/powerful-plan cancel` is always available to the human and ends the run; an in-flight check is aborted and discarded.
 
 Commands:
 
 | Command | Effect |
 | --- | --- |
-| `/powerful-planner help` | Show the usage text. |
-| `/powerful-planner status` | Show state, goal, revision, steps, checks, and bounded latest results. Allowed for the agent too, through `powerful_planner_status`. |
-| `/powerful-planner cancel` | End the active run and unlock work tools. Also the recovery path for corrupt or unreadable state; the damaged file is preserved. |
-| `/powerful-planner <goal>` | Start a planning run with no plan and no approval. |
-| `/powerful-planner start <goal>` | Same, for a goal whose first word would otherwise be read as a command. |
-| `/powerful-planner approve <revision>` | Lock the plan if and only if the token matches the current proposal exactly and the run is awaiting approval. |
+| `/powerful-plan help` | Show the usage text. |
+| `/powerful-plan status` | Show state, goal, revision, steps, checks, and bounded latest results. Allowed for the agent too, through `powerful_plan_status`. |
+| `/powerful-plan cancel` | End the active run and unlock work tools. Also the recovery path for corrupt or unreadable state; the damaged file is preserved. |
+| `/powerful-plan <goal>` | Start a planning run with no plan and no approval. |
+| `/powerful-plan start <goal>` | Same, for a goal whose first word would otherwise be read as a command. |
+| `/powerful-plan approve <revision>` | Lock the plan if and only if the token matches the current proposal exactly and the run is awaiting approval. |
 
 Agent tools:
 
 | Tool | When | What it does |
 | --- | --- | --- |
-| `powerful_planner_status` | Always, including during verification and corrupt state. | Returns bounded status. |
-| `powerful_planner_propose` | Planning and awaiting approval. | Replaces the proposed plan with an ordered list of steps (1–30) and checks; mints a new revision. |
-| `powerful_planner_start_step` | Executing, only when no step is active. | Marks the next pending step active. |
-| `powerful_planner_verify_step` | Executing, only for the active step. | Runs that step's approved checks through the host and records their results. |
+| `powerful_plan_status` | Always, including during verification and corrupt state. | Returns bounded status. |
+| `powerful_plan_propose` | Planning and awaiting approval. | Replaces the proposed plan with an ordered list of steps (1–30) and checks; mints a new revision. |
+| `powerful_plan_start_step` | Executing, only when no step is active. | Marks the next pending step active. |
+| `powerful_plan_verify_step` | Executing, only for the active step. | Runs that step's approved checks through the host and records their results. |
 
 A failed verification does not erase progress. A plan that needs changing after approval must be cancelled and replaced with a fresh run; that is deliberate so approval always means the final list of commands.
 
 ## Configuration
 
-The bundle patch (`cordis.patch.yml`) inserts one plugin. Override its options in your profile's patch layer by targeting `id: powerful-planner`:
+The bundle patch (`cordis.patch.yml`) inserts one plugin. Override its options in your profile's patch layer by targeting `id: powerful-plan`:
 
 ```yaml
-- id: powerful-planner
+- id: powerful-plan
   config:
-    storageDir: .dsh/powerful-planner
+    storageDir: .dsh/powerful-plan
     checkTimeoutMs: 300000
     extraReadOnlyTools:
       - mcp__docs__search
@@ -91,7 +104,7 @@ The bundle patch (`cordis.patch.yml`) inserts one plugin. Override its options i
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `storageDir` | `.dsh/powerful-planner` | Workspace-relative directory for per-session state. Absolute paths, drive letters, and `..` segments are rejected by the config schema; backslashes are normalized to `/`. |
+| `storageDir` | `.dsh/powerful-plan` | Workspace-relative directory for per-session state. Absolute paths, drive letters, and `..` segments are rejected by the config schema; backslashes are normalized to `/`. |
 | `checkTimeoutMs` | `120000` | Per-check timeout from 1000 to 3600000 ms. A timeout kills the spawned process tree and is recorded as `timed_out`, never as a pass. |
 | `extraReadOnlyTools` | `[]` | Extra tool names the guard may allow during planning/awaiting approval. This is an explicit trust decision: add only tools you know cannot write, execute work, or delegate. Delegation tool names and `agent_teams_`/`team_task_` tools are rejected in this list because they would escape the guard. |
 
@@ -102,16 +115,18 @@ The state file is plain JSON at `<workspace>/<storageDir>/<session-hash>.json`. 
 ## Development and tests
 
 ```powershell
-npm test                 # 43 deterministic tests: state machine, tools, checks, command flow, plugin guard
+npm test                 # 45 deterministic tests: state machine, tools, checks, command flow, plugin guard, benchmark, package metadata
 npm run test:unit        # library and tool/command tests
 npm run test:integration # plugin tests with a fake DSH host that applies the registered guard
+npm run bench            # enforcement benchmark: advisory baseline vs Powerful Plan
+npm run bench:json       # same result as machine-readable JSON
 npm run check            # syntax check plus the whole suite
 npm run smoke:dsh        # real DSH CLI boot in a throwaway DSH_HOME; no model call
 ```
 
 The test suite needs no network, no model credentials, and no installed Graphy Planner. It does spawn real child processes for checks (including a timeout and a cancellation test) and uses temporary workspaces. `npm run smoke:dsh` creates a fresh headless profile under a temporary `DSH_HOME`, links this checkout, confirms the composed config contains the plugin, and boots `dsh --profile smoke --help` with plugin activation. It never touches your own DSH profile and never starts a model turn. Pass `-- --keep` to the smoke command to inspect the throwaway directory.
 
-Most recorded evidence and known gaps are in [docs/verification.md](docs/verification.md). The reasoning behind the state machine and guard table is in [docs/design.md](docs/design.md).
+Most recorded evidence and known gaps are in [docs/verification.md](docs/verification.md). The enforcement benchmark is explained in [docs/benchmark.md](docs/benchmark.md). The reasoning behind the state machine and guard table is in [docs/design.md](docs/design.md).
 
 ## What this is not
 
