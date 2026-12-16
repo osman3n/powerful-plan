@@ -73,6 +73,32 @@ export function apply(ctx, rawConfig) {
 
     track(ctx.commands.register(createCommand({ service, sessionFor })));
 
+    if (typeof ctx.on !== 'function') {
+      throw new Error('Powerful Plan needs the agent/pre-step event so bare /powerful-plan can start from the next message.');
+    }
+    // Bare `/powerful-plan` arms one-shot goal capture. The run is created here,
+    // before the model request for that user turn is assembled, so the model
+    // sees the planning policy on the very first turn and never gets a turn
+    // with the user's goal outside plan mode. If starting fails, the error
+    // aborts the turn rather than letting it run unguarded; the armed marker
+    // was already consumed and the next turn starts clean.
+    track(
+      ctx.on('agent/pre-step', async (payload, next) => {
+        const decision = await next();
+        if (decision?.kind !== 'enter') return decision;
+        const session = sessionFor(payload?.agent);
+        if (!session.sessionId) return decision;
+        const started = await service.consumeArmed({
+          ...session,
+          messages: decision.messages,
+        });
+        if (started) {
+          log(`armed planning run ${started.state.runId} started for session ${session.sessionId}`);
+        }
+        return decision;
+      }),
+    );
+
     // Register the guard last, after everything it depends on exists.
     track(
       ctx.tools.guard((execution) => {
@@ -90,7 +116,7 @@ export function apply(ctx, rawConfig) {
     );
 
     if (typeof ctx.effect === 'function') ctx.effect(() => cleanup);
-    log('loaded: 4 plan tools, policy section, slash command and monotonic guard');
+    log('loaded: 4 plan tools, policy section, slash command, pre-step goal capture and monotonic guard');
   } catch (error) {
     cleanup();
     throw error;

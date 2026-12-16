@@ -51,10 +51,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js test/benchmark.test.js test/package.test.js",
-    "test:unit": "node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/package.test.js",
+    "test": "node --test test/state.test.js test/config.test.js test/checks.test.js test/inbound.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js test/benchmark.test.js test/package.test.js",
+    "test:unit": "node --test test/state.test.js test/config.test.js test/checks.test.js test/inbound.test.js test/service.test.js test/tools.test.js test/commands.test.js test/package.test.js",
     "test:integration": "node --test test/plugin.test.js",
-    "check": "node --check index.js && node --test test/state.test.js test/config.test.js test/checks.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js test/benchmark.test.js test/package.test.js",
+    "check": "node --check index.js && node --test test/state.test.js test/config.test.js test/checks.test.js test/inbound.test.js test/service.test.js test/tools.test.js test/commands.test.js test/plugin.test.js test/benchmark.test.js test/package.test.js",
     "smoke:dsh": "node scripts/dsh-smoke.mjs",
     "bench": "node bench/enforcement-bench.mjs",
     "bench:json": "node bench/enforcement-bench.mjs --json"

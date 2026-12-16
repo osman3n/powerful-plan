@@ -13,6 +13,11 @@ import { makeAgent, makeWorkspace } from './helpers.mjs';
 
 const nodeBin = process.execPath.includes(' ') ? `"${process.execPath}"` : process.execPath;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const userMessage = (text) => ({
+  role: 'user',
+  source: { kind: 'user' },
+  content: [{ type: 'text', text }],
+});
 
 /**
  * A small in-process stand-in for the DSH host. It applies the registered guard
@@ -27,6 +32,7 @@ function createHost(cwd, config) {
   const logs = [];
   const workspaceAgent = makeAgent(cwd);
   const sessions = new Map([[workspaceAgent.id, { header: { cwd } }]]);
+  const preSteps = [];
   let command;
   let guard;
   const ctx = {
@@ -69,6 +75,15 @@ function createHost(cwd, config) {
         };
       },
     },
+    on(event, handler) {
+      if (event !== 'agent/pre-step') throw new Error(`unexpected event: ${event}`);
+      preSteps.push(handler);
+      return () => {
+        const index = preSteps.indexOf(handler);
+        if (index >= 0) preSteps.splice(index, 1);
+        disposed.push(`event:${event}`);
+      };
+    },
     logger: { info: (text) => logs.push(text) },
     effect(fn) {
       cleanups.push(fn());
@@ -96,6 +111,14 @@ function createHost(cwd, config) {
     },
     async run(rawInput, who = agent) {
       return command.handler({ agent: who, rawInput });
+    },
+    async preStep(messages, who = agent) {
+      const handler = preSteps[0];
+      if (!handler) throw new Error('no agent/pre-step listener registered');
+      return handler(
+        { agent: who, messages },
+        async () => ({ kind: 'enter', messages }),
+      );
     },
     async callTool(toolName, args = {}, who = agent) {
       const reason = guard?.({ name: toolName, agent: who, args });
@@ -133,8 +156,68 @@ test('apply registers only headless parts, in dependency order, and disposes the
   assert.equal(host.sections.length, 0);
   assert.equal(host.command, undefined);
   assert.equal(host.guardFor('write'), undefined);
-  assert.equal(host.disposed.length, 7);
-  assert.equal(new Set(host.disposed).size, 7);
+  assert.equal(host.disposed.length, 8);
+  assert.equal(new Set(host.disposed).size, 8);
+});
+
+test('bare /powerful-plan arms one-shot goal capture, and pre-step starts planning before the model turn', async (t) => {
+  const cwd = makeWorkspace(t);
+  const host = createHost(cwd);
+
+  let result = await host.run('');
+  assert.equal(result.kind, 'success');
+  assert.match(result.text, /armed/i);
+  assert.match(result.text, /next message/i);
+  result = await host.run('');
+  assert.match(result.text, /already armed/i);
+  assert.equal(host.policy(), '');
+  assert.equal(host.guardFor('write'), undefined, 'arming alone must not start or restrict a run');
+
+  result = await host.run('cancel');
+  assert.equal(result.kind, 'success');
+  assert.match(result.text, /disarmed/i);
+  assert.match(result.text, /work tools are unchanged/i);
+  let decision = await host.preStep([userMessage('Ordinary turn after disarm')]);
+  assert.equal(decision.kind, 'enter');
+  assert.equal(host.guardFor('write'), undefined);
+  assert.match((await host.run('status')).text, /no run recorded/);
+
+  result = await host.run('');
+  assert.equal(result.kind, 'success');
+  decision = await host.preStep([
+    {
+      role: 'user',
+      source: { kind: 'plugin', name: 'reminder' },
+      content: [{ type: 'text', text: 'Injected context, not the user goal' }],
+    },
+  ]);
+  assert.equal(decision.kind, 'enter');
+  assert.equal(host.policy(), '');
+  assert.equal(host.guardFor('write'), undefined, 'injected context must not consume the armed marker');
+
+  decision = await host.preStep([userMessage('Only change the parser')]);
+  assert.equal(decision.kind, 'enter');
+  assert.match(host.policy(), /Only change the parser/);
+  assert.match(host.policy(), /read-only/i);
+  assert.match(host.guardFor('write'), /read-only planning/, 'the host guard is active before the model responds');
+  assert.equal(host.guardFor('read'), undefined);
+  result = await host.run('status');
+  assert.match(result.text, /planning/);
+  assert.match(result.text, /Only change the parser/);
+  result = await host.run('');
+  assert.equal(result.kind, 'error');
+  assert.match(result.text, /already has an active run/);
+
+  // The arm is one-shot and the first goal is fixed until the user cancels or
+  // finishes the run. Later user messages cannot silently replace it.
+  decision = await host.preStep([userMessage('Do something else instead')]);
+  assert.equal(decision.kind, 'enter');
+  assert.match(host.policy(), /Only change the parser/);
+  assert.doesNotMatch(host.policy(), /Do something else instead/);
+  const status = await host.callTool(TOOL_NAMES.status);
+  assert.equal(status.run.state.goal, 'Only change the parser');
+  host.cleanup();
+  assert.equal(host.disposed.length, 8);
 });
 
 test('through the real registered plugin, the host refuses work before approval and only host checks complete steps', async (t) => {

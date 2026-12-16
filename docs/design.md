@@ -8,6 +8,8 @@ DeepSeek Harness can ask a model to stay in a planning style through prompt inst
 
 It borrows the part of Graphy Planner that matters most — the model is expected to read state and the host must be able to refuse a move the state does not allow — but it does not borrow the graph. The approved plan is a linear sequence of steps with optional shell checks. Its "plan mode" is the interval from the human starting a run until the human approves one exact proposed plan. During that interval the host guard keeps the session read-only. After approval, the same guard enforces the execution rhythm.
 
+The human can begin that interval in one line with `/powerful-plan <goal>`, or naturally with `/powerful-plan` followed by the goal as the next ordinary message. The bare command only **arms** a one-shot in-memory marker; it starts no run and leaves the agent unguarded only until the next user message. DSH calls the plugin's `agent/pre-step` hook before each model turn. The plugin first lets the rest of the hook chain decide whether the turn will enter, and only then consumes the marker when that turn has a genuine user-authored message. It starts the planning run before returning control to the agent, so the model never gets a turn to act on the goal without the guard in place. Injected plugin or tool context cannot trigger it, and later user messages cannot replace the goal. Local slash commands do not become user messages: `status` and `help` leave the arm waiting, while `cancel` explicitly disarms it. This mirrors the everyday feel of a plan-mode command without relaxing the host rules.
+
 This is an experiment in **host-enforced procedure**, not in richer planning representations. If branching or arbitrary dependencies turn out to be the useful part, Graphy Planner already owns that problem; this repository should stay small.
 
 ## 2. Relationship to Graphy Planner
@@ -24,7 +26,7 @@ They are separate bundles and can technically be installed in one profile, but t
 
 ## 3. Authority and state
 
-A run is keyed by DSH session and by the workspace that session is in. Each run has one of five states: `planning`, `awaiting_approval`, `executing`, `completed`, or `cancelled`. There is no run at all for a session that has never started one, and no guard applies there.
+A run is keyed by DSH session and by the workspace that session is in. Each run has one of five states: `planning`, `awaiting_approval`, `executing`, `completed`, or `cancelled`. There is no run at all for a session that has never started one, and no guard applies there. An armed command is not a run: it is a per-session marker held only in the live plugin instance, so it creates no file, applies no guard, and is lost on restart. The human can disarm it with `/powerful-plan cancel`; doing so changes no recorded state, including an already finished run.
 
 Durable state is one JSON document per session at:
 
@@ -58,7 +60,7 @@ The guard's wall of text is shown to the model as the denial reason. The same ch
 
 Corruption takes a separate branch: allow only status, deny all other tools including plan tools, and tell the model that the human must cancel. The index also catches unexpected errors from the service's guard check and fails closed with a logged error.
 
-The guard is registered after the four tools, the policy section, and the slash command, and its registration is owned by the plugin's Cordis effect cleanup. DSH calls the guard for tool executions; it does not replace DSH's permission, sandbox, or approval systems. During execution those systems still apply as configured.
+The guard is registered after the four tools, the policy section, the slash command, and the pre-step goal-capture hook, and its registration is owned by the plugin's Cordis effect cleanup. DSH calls the guard for tool executions; it does not replace DSH's permission, sandbox, or approval systems. During execution those systems still apply as configured.
 
 ## 5. Approval binding and immutability
 
@@ -85,6 +87,7 @@ The result recorded is exactly the result the host produced from that run; comma
 - **Cancellation during verification.** As above: abort, discard, reset the active step to pending, state `cancelled`. Cancelled runs are terminal and unlocked.
 - **Corrupt or unreadable state.** Work tools locked; status readable; cancel available. The human command reports a failed start if corruption is found before a new run; cancel can preserve a backup and recover. Damaged files are never silently replaced.
 - **Workspace cannot be resolved.** Slash commands report that a workspace session is needed; the guard stays dormant; no state is invented.
+- **Registration or goal capture fails.** Missing `agent/pre-step` support fails plugin activation rather than leaving a bare command that can silently start unguarded turns. If reading or starting the planning run throws from the pre-step hook, the error is allowed to propagate so the model turn does not enter; the plugin does not swallow a failed guard handoff.
 - **Crash or restart.** The next plugin instance reads durable state on first use. Approval and guard restrictions still apply. An execution interrupted by process death is not magically complete; a step that was active remains active, and verification is requested again (unless the human cancels or the state is found corrupt). A verification in flight at process death has no in-memory ticket after reload, so it is not considered "verifying"; the guard's in-process lock is not persisted.
 - **Startup failure during registration.** The plugin disposes what it already registered (`cleanup` runs reverse order) and rethrows so activation does not appear successful.
 
@@ -94,6 +97,7 @@ The result recorded is exactly the result the host produced from that run; comma
 - **Checks are trusted code.** Commands were proposed by the model and approved by the human, but they execute with the host user's authority. They can be slow, destructive, network-using, or dependent on mutable files. A model can edit test files during an active step before asking the host to verify; the host records the exit code, not the provenance of what the test exercises. Freezing tree snapshots or signing check suites would be a different, heavier design.
 - **Linear, not a graph.** No branches, joins, cycles, or arbitrary prerequisites. One active step, completed in list order. Parallel work and conditional plans are out of scope.
 - **One run per session.** Starting another requires cancel or completion. Separate sessions in one workspace are isolated by session key and hash.
+- **Goal capture is one-shot and in memory.** Only the next entering turn's genuine user message is considered; injected context and subsequent messages are ignored. `status` and `help` between arming and that message leave the marker in place. A process restart or `/powerful-plan cancel` drops the marker, and no run is created until a goal is actually consumed. Goals remain bounded; an invalid message-derived goal errors the turn rather than starting a run with different text.
 - **No resume of a verifying check on restart.** A network/process failure can leave an execution paused; call verify again, or cancel.
 - **File-level limits are deliberate.** Goals, steps, titles, instructions, checks, command lengths, and captured output are bounded. The exact values are in `lib/constants.js` and validated in `plan.js` and `tools.js`.
 - **No UI.** No projection, card, status widget, or canvas. The conversation, slash commands, and four text tools are the whole surface.

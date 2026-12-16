@@ -34,7 +34,7 @@ The baseline models DSH's built-in plan mode as prompt-only guidance; the Powerf
 
 ## Install
 
-Requires Node 22 or newer and a DSH installation that provides `tools.guard`, `tools.register`, `systemPrompt.section`, and `commands.register`. The plugin has no runtime dependencies.
+Requires Node 22 or newer and a DSH installation that provides `tools.guard`, `tools.register`, `systemPrompt.section`, `commands.register`, and the `agent/pre-step` event. The plugin has no runtime dependencies.
 
 Link this checkout into a DSH profile:
 
@@ -44,7 +44,7 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 
 `link:` keeps this repository as the only copy. DSH adds `@osman3n/dsh-powerful-plan` to that profile's bundles because `package.json` declares the bundle patch. Start a new session in that profile (restart DSH if it was already running). The plugin is asleep until someone starts a run. It does not enable itself in every session, change the default approval policy, or register any UI.
 
-The plugin activates only for a slash command from the human. The agent's tools are enough to propose a plan, start a step, verify a step, and report status; they contain no approval action.
+The plugin activates only for a slash command from the human. Run `/powerful-plan <goal>` to start immediately, or just `/powerful-plan` to arm next-message goal capture; the next ordinary user message becomes the goal and starts read-only planning before the agent's turn. The agent's tools are enough to propose a plan, start a step, verify a step, and report status; they contain no approval action.
 
 ## Use
 
@@ -54,7 +54,14 @@ Start a run with a goal:
 /powerful-plan add an input validation layer to the import command and prove it with tests
 ```
 
-A goal beginning with a reserved word (`status`, `approve`, `cancel`, `help`) can be wrapped as `/powerful-plan start <goal>`.
+Or arm plan mode first and describe the goal in your next message:
+
+```text
+/powerful-plan
+add an input validation layer to the import command and prove it with tests
+```
+
+The bare command does not start an unguarded model turn. It waits for your next ordinary user message, uses its text as the goal, and starts read-only planning before the agent responds. Only that first message is consumed; injected plugin or tool context is ignored, and later messages cannot replace the goal. Attachment-only messages become a short explicit instruction to inspect the attachments. `/powerful-plan cancel` disarms without starting a run. A goal beginning with a reserved word (`status`, `approve`, `cancel`, `help`) can be sent as the armed message, or wrapped directly as `/powerful-plan start <goal>`.
 
 1. The plugin creates a run in `planning`. The agent can read, search, inspect sessions, and use other known read-only tools. It cannot edit, run commands, or delegate. Ask it to investigate and propose a plan; it calls `powerful_plan_propose` with steps, instructions, and optional shell checks.
 2. Read the proposal and revision in the conversation or with `/powerful-plan status`. Approve that exact text:
@@ -73,9 +80,10 @@ Commands:
 | --- | --- |
 | `/powerful-plan help` | Show the usage text. |
 | `/powerful-plan status` | Show state, goal, revision, steps, checks, and bounded latest results. Allowed for the agent too, through `powerful_plan_status`. |
-| `/powerful-plan cancel` | End the active run and unlock work tools. Also the recovery path for corrupt or unreadable state; the damaged file is preserved. |
-| `/powerful-plan <goal>` | Start a planning run with no plan and no approval. |
-| `/powerful-plan start <goal>` | Same, for a goal whose first word would otherwise be read as a command. |
+| `/powerful-plan` | Arm one-shot goal capture. The next ordinary user message becomes the goal and starts a planning run; status/help in between leave it armed, while cancel disarms. |
+| `/powerful-plan cancel` | End the active run and unlock work tools, or disarm an armed command without changing a recorded run. Also the recovery path for corrupt or unreadable state; the damaged file is preserved. |
+| `/powerful-plan <goal>` | Start a planning run immediately with that goal, no plan, and no approval. |
+| `/powerful-plan start <goal>` | Same immediate start, for a goal whose first word would otherwise be read as a command. |
 | `/powerful-plan approve <revision>` | Lock the plan if and only if the token matches the current proposal exactly and the run is awaiting approval. |
 
 Agent tools:
@@ -115,7 +123,7 @@ The state file is plain JSON at `<workspace>/<storageDir>/<session-hash>.json`. 
 ## Development and tests
 
 ```powershell
-npm test                 # 45 deterministic tests: state machine, tools, checks, command flow, plugin guard, benchmark, package metadata
+npm test                 # 51 deterministic tests: state machine, tools, checks, command flow, goal capture, plugin guard, benchmark, package metadata
 npm run test:unit        # library and tool/command tests
 npm run test:integration # plugin tests with a fake DSH host that applies the registered guard
 npm run bench            # enforcement benchmark: advisory baseline vs Powerful Plan

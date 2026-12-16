@@ -309,3 +309,65 @@ test('a tampered approved plan is treated as corrupt and is recoverable only by 
   assert.equal(readFileSync(recovered.backup, 'utf8'), JSON.stringify(state));
   assert.equal(resumed.guard('write', s), undefined);
 });
+
+test('armed goal capture starts on the first genuine user message and is one-shot', async (t) => {
+  const cwd = makeWorkspace(t);
+  const service = makeService(cwd);
+  const s = session(cwd);
+
+  const first = await service.arm(s);
+  assert.deepEqual(first, { armed: true, already: false });
+  assert.deepEqual(await service.arm(s), { armed: true, already: true });
+  assert.equal(service.guard('write', s), undefined, 'arming alone must not start a run');
+  assert.equal(service.policyTextFor(s), '');
+
+  const injected = [{ role: 'user', source: { kind: 'plugin' }, content: [{ type: 'text', text: 'not a goal' }] }];
+  assert.equal(await service.consumeArmed({ ...s, messages: injected }), null);
+  assert.equal(service.guard('write', s), undefined, 'non-user messages leave the arm waiting');
+
+  const user = (text) => [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] }];
+  const started = await service.consumeArmed({ ...s, messages: user('  Build only the parser  ') });
+  assert.equal(started.state.state, 'planning');
+  assert.equal(started.state.goal, 'Build only the parser');
+  assert.equal(started.replaced, null);
+  assert.match(service.guard('write', s), /read-only planning/);
+  assert.equal(await service.consumeArmed({ ...s, messages: user('A later unrelated message') }), null);
+  assert.equal((await service.getStatus(s)).state.goal, 'Build only the parser');
+  await assert.rejects(service.arm(s), { code: 'ACTIVE_RUN' });
+});
+
+test('cancel disarms idle or finished plan mode without altering the recorded run', async (t) => {
+  const cwd = makeWorkspace(t);
+  const service = makeService(cwd);
+  const s = session(cwd);
+
+  await service.arm(s);
+  const disarmed = await service.cancel(s);
+  assert.equal(disarmed.disarmed, true);
+  assert.equal(await service.getStatus(s), null);
+  assert.equal(await service.consumeArmed({ ...s, messages: [] }), null);
+
+  await service.startRun({ ...s, goal: 'Finish the old task' });
+  await service.cancel(s);
+  await service.arm(s);
+  const afterFinished = await service.cancel(s);
+  assert.equal(afterFinished.disarmed, true, 'cancelling an armed idle mode must not cancel an already cancelled run again');
+  const kept = await service.getStatus(s);
+  assert.equal(kept.state.state, 'cancelled');
+  assert.equal(kept.state.goal, 'Finish the old task');
+  assert.equal(service.guard('write', s), undefined);
+});
+
+test('an invalid message-derived goal consumes the arm without starting a different run', async (t) => {
+  const cwd = makeWorkspace(t);
+  const service = makeService(cwd);
+  const s = session(cwd);
+  const user = (text) => [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] }];
+
+  await service.arm(s);
+  await assert.rejects(service.consumeArmed({ ...s, messages: user('x'.repeat(2001)) }), /2000/);
+  assert.equal(await service.getStatus(s), null);
+  assert.equal(await service.consumeArmed({ ...s, messages: user('A valid goal after the failure') }), null);
+  assert.equal(await service.getStatus(s), null);
+  assert.equal(service.guard('write', s), undefined);
+});

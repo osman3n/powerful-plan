@@ -34,7 +34,7 @@
 
 ## 安裝
 
-需要 Node 22 或更高版本，以及提供 `tools.guard`、`tools.register`、`systemPrompt.section` 和 `commands.register` 的 DSH 安裝。外掛沒有執行時期相依套件。
+需要 Node 22 或更高版本，以及提供 `tools.guard`、`tools.register`、`systemPrompt.section`、`commands.register` 和 `agent/pre-step` 事件的 DSH 安裝。外掛沒有執行時期相依套件。
 
 把本檢查目錄連結進一個 DSH profile：
 
@@ -44,7 +44,7 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 
 `link:` 讓此儲存庫保持為唯一副本。因為 `package.json` 宣告了 bundle patch，DSH 會把 `@osman3n/dsh-powerful-plan` 加入該 profile 的 bundles。在該 profile 中新建工作階段（如果 DSH 已在執行，則重新啟動）。外掛在有人啟動 run 之前一直休眠；它不會把自己啟用進每個工作階段，不會修改預設核准策略，也不會註冊任何 UI。
 
-外掛只會被人類的斜線命令啟用。agent 的工具足以提議計畫、啟動步驟、驗證步驟和回報狀態，但其中沒有任何核准動作。
+外掛只會被人類的斜線命令啟用。執行 `/powerful-plan <goal>` 會立即啟動；只輸入 `/powerful-plan` 會啟用一次性的下一則訊息目標擷取：你接下來傳送的普通使用者訊息將成為目標，並在 agent 開始這一輪之前進入唯讀規劃。agent 的工具足以提議計畫、啟動步驟、驗證步驟和回報狀態，但其中沒有任何核准動作。
 
 ## 使用
 
@@ -54,7 +54,14 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 /powerful-plan add an input validation layer to the import command and prove it with tests
 ```
 
-如果目標以保留字（`status`、`approve`、`cancel`、`help`）開頭，可以寫成 `/powerful-plan start <goal>` 來避免被當作命令。
+也可以先啟用計畫模式，再於下一則訊息中說明目標：
+
+```text
+/powerful-plan
+add an input validation layer to the import command and prove it with tests
+```
+
+不帶目標的命令不會啟動一個沒有守衛的模型回合。它會等待你的下一則普通使用者訊息，把其中的文字作為目標，並在 agent 回覆前開始唯讀規劃。只會消費第一則這樣的訊息；注入的外掛或工具上下文會被忽略，後續訊息也不能替換目標。只有附件、沒有文字訊息會轉換為一則簡短指令，要求檢查這些附件。`/powerful-plan cancel` 會解除待命而不啟動 run。如果目標以保留字（`status`、`approve`、`cancel`、`help`）開頭，可以在待命後作為訊息傳送，也可以直接寫成 `/powerful-plan start <goal>`。
 
 1. 外掛建立一個處於 `planning` 的 run。此時 agent 可以讀取、搜尋、檢查工作階段，並使用其他已知的唯讀工具；它不能編輯、執行命令或委派。讓它調查並提議計畫；它會呼叫 `powerful_plan_propose`，提交步驟、說明和可選的 shell 檢查。
 2. 在對話中或透過 `/powerful-plan status` 閱讀提議和修訂，只核准這個確切的文字：
@@ -73,9 +80,10 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 | --- | --- |
 | `/powerful-plan help` | 顯示用法文字。 |
 | `/powerful-plan status` | 顯示狀態、目標、修訂號、步驟、檢查以及有界的最新結果。agent 也可以透過 `powerful_plan_status` 查詢。 |
-| `/powerful-plan cancel` | 結束作用中 run 並解除工作工具鎖定。當狀態損壞或不可讀時，這也是恢復路徑；損壞檔案會被保留。 |
-| `/powerful-plan <goal>` | 用目標啟動一個沒有計畫、沒有核准的規劃 run。 |
-| `/powerful-plan start <goal>` | 同上；當目標首詞會被當作命令時使用。 |
+| `/powerful-plan` | 啟用一次性的目標擷取。下一則普通使用者訊息成為目標並啟動規劃 run；中間的 status/help 會保持待命，cancel 會解除待命。 |
+| `/powerful-plan cancel` | 結束作用中 run 並解除工作工具鎖定；也可解除等待中的裸命令，而不改動已記錄的 run。當狀態損壞或不可讀時，這也是恢復路徑；損壞檔案會被保留。 |
+| `/powerful-plan <goal>` | 用該目標立即啟動一個沒有計畫、沒有核准的規劃 run。 |
+| `/powerful-plan start <goal>` | 同上，立即啟動；當目標首詞會被當作命令時使用。 |
 | `/powerful-plan approve <revision>` | 僅當權杖與目前提議完全一致且 run 正在等待核准時，鎖定計畫。 |
 
 Agent 工具：
@@ -115,7 +123,7 @@ bundle patch（`cordis.patch.yml`）會插入一個外掛。在 profile 的 patc
 ## 開發與測試
 
 ```powershell
-npm test                 # 45 個確定性測試：狀態機、工具、檢查、命令流程、外掛守衛、基準測試、套件中繼資料
+npm test                 # 51 個確定性測試：狀態機、工具、檢查、命令流程、目標擷取、外掛守衛、基準測試、套件中繼資料
 npm run test:unit        # 函式庫、工具與命令測試
 npm run test:integration # 用套用已註冊守衛的偽 DSH 宿主測試外掛
 npm run bench            # 執行基準：勸告式基準對比 Powerful Plan

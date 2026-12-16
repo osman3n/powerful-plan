@@ -34,7 +34,7 @@
 
 ## 安装
 
-需要 Node 22 或更高版本，以及提供 `tools.guard`、`tools.register`、`systemPrompt.section` 和 `commands.register` 的 DSH 安装。插件没有运行时依赖。
+需要 Node 22 或更高版本，以及提供 `tools.guard`、`tools.register`、`systemPrompt.section`、`commands.register` 和 `agent/pre-step` 事件的 DSH 安装。插件没有运行时依赖。
 
 把本检出目录链接进一个 DSH profile：
 
@@ -44,7 +44,7 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 
 `link:` 让此仓库保持为唯一副本。因为 `package.json` 声明了 bundle patch，DSH 会把 `@osman3n/dsh-powerful-plan` 加入该 profile 的 bundles。在该 profile 中新建会话（如果 DSH 已在运行，则重启）。插件在有人启动 run 之前一直休眠；它不会把自己启用进每个会话，不会修改默认审批策略，也不会注册任何 UI。
 
-插件只会被人类的斜杠命令激活。agent 的工具足以提议计划、启动步骤、验证步骤和报告状态，但其中没有任何审批动作。
+插件只会被人类的斜杠命令激活。运行 `/powerful-plan <goal>` 会立即启动；只输入 `/powerful-plan` 会启用一次性的下一步消息目标捕获：你接下来发送的普通用户消息将成为目标，并在 agent 开始这一轮之前进入只读规划。agent 的工具足以提议计划、启动步骤、验证步骤和报告状态，但其中没有任何审批动作。
 
 ## 使用
 
@@ -54,7 +54,14 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 /powerful-plan add an input validation layer to the import command and prove it with tests
 ```
 
-如果目标以保留字（`status`、`approve`、`cancel`、`help`）开头，可以写成 `/powerful-plan start <goal>` 来避免被当作命令。
+也可以先启用计划模式，再在下一条消息中说明目标：
+
+```text
+/powerful-plan
+add an input validation layer to the import command and prove it with tests
+```
+
+不带目标的命令不会启动一个没有守卫的模型回合。它会等待你的下一条普通用户消息，把其中的文本作为目标，并在 agent 回复前开始只读规划。只会消费第一条这样的消息；注入的插件或工具上下文会被忽略，后续消息也不能替换目标。只有附件、没有文字的消息会转换为一条简短的指令，要求检查这些附件。`/powerful-plan cancel` 会解除待命而不启动 run。如果目标以保留字（`status`、`approve`、`cancel`、`help`）开头，可以在待命后作为消息发送，也可以直接写成 `/powerful-plan start <goal>`。
 
 1. 插件创建一个处于 `planning` 的 run。此时 agent 可以读取、搜索、检查会话，并使用其他已知的只读工具；它不能编辑、运行命令或委派。让它调查并提议计划；它会调用 `powerful_plan_propose`，提交步骤、说明和可选的 shell 检查。
 2. 在对话中或通过 `/powerful-plan status` 阅读提议和修订，只批准这个确切的文本：
@@ -73,9 +80,10 @@ dsh plugin --profile <profile> add "link:C:/Users/osman_lam/Projects/Basic/power
 | --- | --- |
 | `/powerful-plan help` | 显示用法文本。 |
 | `/powerful-plan status` | 显示状态、目标、修订号、步骤、检查以及有界的最新结果。agent 也可以通过 `powerful_plan_status` 查询。 |
-| `/powerful-plan cancel` | 结束活动 run 并解锁工作工具。当状态损坏或不可读时，这也是恢复路径；损坏文件会被保留。 |
-| `/powerful-plan <goal>` | 用目标启动一个没有计划、没有批准的规划 run。 |
-| `/powerful-plan start <goal>` | 同上；当目标首词会被当作命令时使用。 |
+| `/powerful-plan` | 启用一次性的目标捕获。下一条普通用户消息成为目标并启动规划 run；中间的 status/help 会保持待命，cancel 会解除待命。 |
+| `/powerful-plan cancel` | 结束活动 run 并解锁工作工具；也可解除等待中的裸命令，而不改动已记录的 run。当状态损坏或不可读时，这也是恢复路径；损坏文件会被保留。 |
+| `/powerful-plan <goal>` | 用该目标立即启动一个没有计划、没有批准的规划 run。 |
+| `/powerful-plan start <goal>` | 同上，立即启动；当目标首词会被当作命令时使用。 |
 | `/powerful-plan approve <revision>` | 仅当令牌与当前提议完全一致且 run 正在等待审批时，锁定计划。 |
 
 Agent 工具：
@@ -115,7 +123,7 @@ bundle patch（`cordis.patch.yml`）会插入一个插件。在 profile 的 patc
 ## 开发与测试
 
 ```powershell
-npm test                 # 45 个确定性测试：状态机、工具、检查、命令流、插件守卫、基准测试、包元数据
+npm test                 # 51 个确定性测试：状态机、工具、检查、命令流、目标捕获、插件守卫、基准测试、包元数据
 npm run test:unit        # 库、工具与命令测试
 npm run test:integration # 用应用已注册守卫的伪 DSH 宿主测试插件
 npm run bench            # 执行基准：劝告式基线对比 Powerful Plan

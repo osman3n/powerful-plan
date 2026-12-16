@@ -1,6 +1,6 @@
 # Verification notes
 
-Recorded on 2026-12-15 (Asia/Hong_Kong) on Windows 11 Pro with:
+Recorded on 2026-12-16 (Asia/Hong_Kong) on Windows 11 Pro with:
 
 - Node.js `v24.19.0`, npm `11.17.0`
 - DeepSeek Harness `0.3.0-rc.2` (`dsh --version`)
@@ -13,10 +13,10 @@ These are the checks actually run for this build, not a general claim of correct
 
 | Command | Result |
 | --- | --- |
-| `npm test` | **45 passed, 0 failed** |
-| `npm run check` | `node --check index.js` passed; **45 passed, 0 failed** |
-| `npm run test:unit` | **40 passed, 0 failed** |
-| `npm run test:integration` | **4 passed, 0 failed** |
+| `npm test` | **51 passed, 0 failed** |
+| `npm run check` | `node --check index.js` passed; **51 passed, 0 failed** |
+| `npm run test:unit` | **45 passed, 0 failed** |
+| `npm run test:integration` | **5 passed, 0 failed** |
 | `npm run bench` | **8/8** tested shortcuts refused; **0/8** admitted by Powerful Plan (advisory baseline: 0/8 refused, 8/8 admitted) |
 | `npm pack --dry-run --json` | package includes locale metadata, benchmark, docs, tests, and scripts (no files fetched or published) |
 | `npm run smoke:dsh` | passed; real DSH CLI booted in an isolated temporary `DSH_HOME` with plugin loaded and custom config composed |
@@ -58,6 +58,9 @@ The full suite takes about four seconds on this machine. Child-process tests rea
 - Sessions in one workspace are isolated.
 - Corrupt state locks work tools and only human cancellation recovers it, preserving a `.bak`.
 - A tampered approved plan is corrupt and recoverable only by cancellation.
+- An armed bare command starts nothing and applies no guard until the first genuine user message. It is one-shot; injected context leaves it waiting; a second message cannot replace the goal.
+- Cancelling an armed command disarms without altering a completed/cancelled run.
+- An invalid message-derived goal consumes the arm, errors without starting a run, and a later valid message does not silently start a different run.
 
 **Tools, command and policy (`lib/tools.js`, `lib/commands.js`, `lib/prompt.js`)**
 
@@ -68,13 +71,17 @@ The full suite takes about four seconds on this machine. Child-process tests rea
 - The human flow works through the command: goal, status, revision-bound approval, progress, cancel.
 - Approval is human-only through the command and rejects a stale token after revision.
 - The human can cancel a corrupt run and the damaged file is preserved as a backup.
+- Bare `/powerful-plan` arms; a second bare command reports already armed; cancel disarms; a missing workspace is refused.
+- `status` and `help` leave an armed command waiting; a second bare command still reports already armed.
+- Goal extraction uses only genuine user text, joins text blocks in order, ignores injected plugin/tool context, and turns attachment-only messages into an explicit instruction to inspect the attachments.
 - Unknown configuration keys and unsafe storage paths are rejected; extra read-only tools are explicit; delegation tools cannot be added to that allowlist.
 
 **Plugin registration and guard (`index.js`, `test/plugin.test.js`)**
 
 The fake DSH host follows the documented contracts: it resolves the agent's workspace through `ctx.get('sessions').get(agent.id).header.cwd`, just as real DSH does for an Agent object that carries only its id. Its tool runner consults the registered guard before each tool call, so the tests exercise enforcement, not only policy text.
 
-- `apply` registers only headless parts (tools, policy section, command, guard, cleanup) in dependency order and disposes them cleanly.
+- `apply` registers only headless parts (tools, policy section, command, pre-step goal-capture hook, guard, cleanup) in dependency order and disposes them cleanly.
+- The registered pre-step hook calls the rest of the chain first. Only an entering turn with a genuine user message consumes the arm and starts `planning` before the model turn; ordinary later messages do not change the goal, and arming during an active run fails with `ACTIVE_RUN`.
 - Through the registered plugin, the host refuses real work tools before approval. After a human approval, the host runs real checks; only a passing result completes the step.
 - A fresh plugin instance resumes from disk and still blocks work before approval.
 - While a registered verify tool runs host checks, the guard closes all work tools. User cancellation aborts/discards the result.
@@ -109,7 +116,7 @@ The observed output was:
 DSH smoke passed: isolated profile created, plugin linked, config override composed, real CLI booted with no planner diagnostics.
 ```
 
-This shows that the package manifest, bundle patch, plugin entry point, config schema, and real DSH boot agree. It does **not** run a model turn inside the live DSH app.
+This shows that the package manifest, bundle patch, plugin entry point, config schema, and real DSH boot agree, including the new pre-step registration. It does **not** run a model turn inside the live DSH app.
 
 ## Plugin-market staging pre-check
 
@@ -120,7 +127,7 @@ This shows that the package manifest, bundle patch, plugin entry point, config s
 
 ## Limits of this evidence
 
-- **No live model-in-the-loop DSH conversation was run.** The in-process integration tests use a fake host that applies the guard and the documented DSH extension contracts. The real CLI smoke covers installation and activation, not a human/agent conversation with a model provider.
+- **No live model-in-the-loop DSH conversation was run.** The in-process integration tests use a fake host that applies the guard, the pre-step chain, and the documented DSH extension contracts. The real CLI smoke covers installation and activation, not a human/agent conversation with a model provider; the bare-command next-message path was exercised through the registered hook and fake host, not by typing into the live GUI.
 - **Windows only in practice.** Process-tree termination on Windows uses `taskkill /T /F`; the POSIX process-group branch exists in code but was not executed on this machine. The smoke and tests are written portably, but only this environment was measured.
 - **One DSH version.** Contracts were checked against installed DSH `0.3.0-rc.2`. Future DSH versions may change tool/command/prompt APIs.
 - **Checks prove exit status, not intent.** Real commands are run and their real exit status is recorded. Nothing verifies that a test is meaningful, that it was not weakened during an active step, or that the plan truly achieves the goal. During execution the agent has normal filesystem authority.

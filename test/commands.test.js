@@ -31,12 +31,31 @@ test('the slash command describes itself and refuses to operate without a worksp
 
   let result = await run('');
   assert.equal(result.kind, 'success');
-  assert.match(result.text, /plan mode/i);
-  assert.match(result.text, /powerful_plan_propose/);
-  assert.match(result.text, /host-run check results/);
+  assert.match(result.text, /armed/i);
+  assert.match(result.text, /next message/i);
+  const whileArmedStatus = await run('status');
+  assert.equal(whileArmedStatus.kind, 'success');
+  assert.match(whileArmedStatus.text, /no run recorded/);
+  const whileArmedHelp = await run('help');
+  assert.equal(whileArmedHelp.kind, 'success');
+  assert.match(whileArmedHelp.text, /arm plan mode/i);
+  result = await run('');
+  assert.equal(result.kind, 'success');
+  assert.match(result.text, /already armed/i, 'status/help do not consume the arm');
+  result = await run('cancel');
+  assert.equal(result.kind, 'success');
+  assert.match(result.text, /disarmed/i);
+  result = await run('status');
+  assert.equal(result.kind, 'success');
+  assert.match(result.text, /no run recorded/);
   result = await run('help');
   assert.equal(result.kind, 'success');
   assert.match(result.text, /approve <revision>/);
+  assert.match(result.text, /armed|arm plan mode/i);
+
+  const noWorkspaceArm = await run('', { id: 'nowhere' });
+  assert.equal(noWorkspaceArm.kind, 'error');
+  assert.match(noWorkspaceArm.text, /working directory/);
 
   const noWorkspace = await run('status', { id: 'nowhere' });
   assert.equal(noWorkspace.kind, 'error');
